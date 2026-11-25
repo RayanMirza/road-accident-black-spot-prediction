@@ -259,6 +259,117 @@ button {
   margin-bottom: 20px;
 }
 
+.historical-analytics {
+  margin-bottom: 20px;
+  padding: 18px;
+  border: 1px solid #263449;
+  border-radius: 13px;
+  background: #111b2e;
+}
+
+.analytics-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.analytics-heading h3 {
+  margin: 0;
+  color: #f8fafc;
+  font-size: 18px;
+}
+
+.analytics-heading > div > p:last-child {
+  margin: 7px 0 0;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.historical-total {
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border: 1px solid #1d4ed8;
+  border-radius: 8px;
+  color: #93c5fd;
+  background: #172554;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.historical-chart {
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid #263449;
+  border-radius: 10px;
+  background: #0f172a;
+}
+
+.historical-chart h4 {
+  margin: 0 0 12px;
+  color: #e2e8f0;
+  font-size: 13px;
+}
+
+.historical-bars {
+  display: grid;
+  gap: 8px;
+}
+
+.historical-bar-row {
+  display: grid;
+  grid-template-columns: minmax(34px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  color: #94a3b8;
+  font-size: 10px;
+}
+
+.historical-bar-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.historical-bar-track {
+  overflow: hidden;
+  height: 7px;
+  border-radius: 99px;
+  background: #263449;
+}
+
+.historical-bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2563eb, #60a5fa);
+}
+
+.historical-bar-row strong {
+  color: #cbd5e1;
+  font-size: 10px;
+}
+
+.analytics-loading,
+.analytics-error {
+  margin: 0;
+  padding: 14px;
+  border-radius: 8px;
+  color: #94a3b8;
+  background: #0f172a;
+  font-size: 12px;
+}
+
+.analytics-error { color: #fca5a5; }
+
 .stat-card,
 .map-panel,
 .detail-panel {
@@ -365,6 +476,8 @@ button {
   display: flex;
 
   flex-direction: column;
+
+  min-height: 0;
 }
 
 .panel-header {
@@ -484,9 +597,12 @@ button {
 .map-canvas {
   position: relative;
 
-  height: 520px;
+  /* Keep the complete interactive map reachable without page scrolling. */
+  flex: none;
 
-  min-height: 360px;
+  height: 620px;
+
+  min-height: 520px;
 
   background: #172338;
 }
@@ -497,6 +613,14 @@ button {
   height: 100%;
 
   background: #172338;
+}
+
+/* Selecting a road keeps its live details in view without moving the page. */
+.selected-road-panel {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
 }
 
 .map-overlay {
@@ -933,6 +1057,10 @@ button {
 }
 
 @media (max-width: 1050px) {
+  .analytics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -951,6 +1079,12 @@ button {
 
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .selected-road-panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
   }
 }
 
@@ -1077,6 +1211,18 @@ button {
 }
 
 @media (max-width: 650px) {
+  .historical-analytics {
+    padding: 14px;
+  }
+
+  .analytics-heading {
+    flex-direction: column;
+  }
+
+  .analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .topbar {
     padding: 14px 16px;
   }
@@ -1114,6 +1260,8 @@ button {
 
   .map-canvas {
     height: 410px;
+    min-height: 410px;
+    flex: none;
   }
 
   .dashboard-footer {
@@ -1127,6 +1275,58 @@ button {
   .map-filters {
     padding: 13px 12px;
   }
+}
+
+/* Live traffic and dynamic risk */
+.live-traffic-card,
+.dynamic-risk-card {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid #263449;
+  border-radius: 10px;
+  background: #0f172a;
+}
+.live-card-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+.live-card-heading small { text-align: right; font-weight: 500; letter-spacing: 0; }
+.traffic-status { font-size: 16px; }
+.traffic-free-flow { color: #4ade80; }
+.traffic-moderate { color: #fbbf24; }
+.traffic-heavy { color: #fb7185; }
+.traffic-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.traffic-metrics span {
+  padding: 8px;
+  border-radius: 7px;
+  background: #111b2e;
+  color: #cbd5e1;
+  font-size: 11px;
+}
+.live-traffic-card p,
+.dynamic-risk-card p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.dynamic-risk-card > span { color: #93c5fd; font-size: 12px; }
+.dynamic-risk-card > strong { color: #c4b5fd; font-size: 25px; }
+.dynamic-risk-card strong small { font-size: 12px; margin-left: 3px; }
+.dynamic-risk-card > small { color: #64748b; font-size: 11px; }
+@media (max-width: 520px) {
+  .traffic-metrics { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 380px) {

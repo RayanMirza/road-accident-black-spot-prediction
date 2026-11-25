@@ -48,6 +48,19 @@ function getAdjustedRiskScore(baseScore, adjustment) {
   return Math.min(100, Math.max(0, score + adjustment));
 }
 
+function getRoadCenter(road) {
+  const coordinates = road?.geometry?.coordinates;
+  if (!Array.isArray(coordinates) || !coordinates.length) return null;
+  const [longitude, latitude] = coordinates[Math.floor(coordinates.length / 2)];
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    ? { latitude, longitude }
+    : null;
+}
+
+function getDynamicRiskScore(baseScore, weatherPoints, trafficPoints) {
+  return getAdjustedRiskScore(baseScore, weatherPoints + trafficPoints);
+}
+
 function describeWeatherCode(code) {
   if (code === 0) return "Clear sky";
   if ([1, 2, 3].includes(code)) return "Partly cloudy";
@@ -70,6 +83,11 @@ function App() {
   const [weather, setWeather] = useState(null);
   const [weatherLoading, setWeatherLoading] = useState(true);
   const [weatherError, setWeatherError] = useState("");
+  const [traffic, setTraffic] = useState(null);
+  const [trafficLoading, setTrafficLoading] = useState(false);
+  const [trafficError, setTrafficError] = useState("");
+  const [historicalAnalytics, setHistoricalAnalytics] = useState(null);
+  const [analyticsError, setAnalyticsError] = useState("");
 
   const weatherRiskAdjustment = getWeatherRiskAdjustment(weather);
 
@@ -124,6 +142,63 @@ function App() {
 
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function fetchHistoricalAnalytics() {
+      try {
+        setAnalyticsError("");
+        const response = await fetch(`${API_URL}/analytics/historical`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Historical analytics unavailable");
+        const data = await response.json();
+        if (!controller.signal.aborted) setHistoricalAnalytics(data);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setAnalyticsError("Historical pattern charts are temporarily unavailable.");
+        }
+      }
+    }
+
+    fetchHistoricalAnalytics();
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const center = getRoadCenter(selectedRoad);
+    if (!center) {
+      setTraffic(null);
+      setTrafficError("");
+      return undefined;
+    }
+    let active = true;
+    async function fetchTraffic() {
+      try {
+        setTrafficLoading(true);
+        setTrafficError("");
+        const params = new URLSearchParams(center);
+        const response = await fetch(`${API_URL}/traffic/flow?${params}`);
+        if (!response.ok) throw new Error("Traffic service unavailable");
+        const data = await response.json();
+        if (active) setTraffic(data);
+      } catch (err) {
+        if (active) {
+          setTraffic(null);
+          setTrafficError("Traffic data is temporarily unavailable.");
+        }
+      } finally {
+        if (active) setTrafficLoading(false);
+      }
+    }
+    fetchTraffic();
+    const refresh = window.setInterval(fetchTraffic, 120000);
+    return () => {
+      active = false;
+      window.clearInterval(refresh);
+    };
+  }, [selectedRoad]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -621,6 +696,32 @@ function App() {
           </article>
         </section>
 
+        <section className="historical-analytics" aria-labelledby="historical-analytics-title">
+          <div className="analytics-heading">
+            <div>
+              <p className="eyebrow">HISTORICAL DATA ANALYSIS</p>
+              <h3 id="historical-analytics-title">Accident patterns in Bengaluru</h3>
+              <p>These charts summarize recorded historical accidents and are separate from live weather and traffic context.</p>
+            </div>
+            <span className="historical-total">
+              {historicalAnalytics
+                ? `${historicalAnalytics.total_historical_accidents.toLocaleString()} records`
+                : "Loading records..."}
+            </span>
+          </div>
+          {analyticsError ? (
+            <p className="analytics-error">{analyticsError}</p>
+          ) : historicalAnalytics ? (
+            <div className="analytics-grid">
+              <HistoricalBarChart title="Accidents by hour" data={historicalAnalytics.hourly} compact />
+              <HistoricalBarChart title="Severity distribution" data={historicalAnalytics.severity} />
+              <HistoricalBarChart title="Weather during accidents" data={historicalAnalytics.weather} />
+            </div>
+          ) : (
+            <div className="analytics-loading">Loading historical accident patterns...</div>
+          )}
+        </section>
+
         <section className="workspace">
           <div className="map-panel">
             <div className="panel-header">
@@ -875,7 +976,6 @@ function App() {
                     }}
                   />
                 )}
-
                 {roadsWithGeometry.map((road) => {
                   const positions = road.geometry.coordinates.map(
                     ([lng, lat]) => [lat, lng],
@@ -983,6 +1083,30 @@ function App() {
                     <strong>#{selectedRoad.id}</strong>
                   </div>
 
+                  <div className="live-traffic-card">
+                    <div className="live-card-heading">
+                      <span>LIVE TRAFFIC</span>
+                      <small>{trafficLoading ? "Updating..." : traffic?.source || "Unavailable"}</small>
+                    </div>
+                    {trafficError ? (
+                      <p>{trafficError}</p>
+                    ) : traffic ? (
+                      <>
+                        <strong className={`traffic-status traffic-${traffic.status.toLowerCase().replace(" ", "-")}`}>
+                          {traffic.status} traffic
+                        </strong>
+                        <div className="traffic-metrics">
+                          <span>{traffic.current_speed_kmh} km/h now</span>
+                          <span>{traffic.free_flow_speed_kmh} km/h free-flow</span>
+                          <span>{traffic.congestion_percent}% congestion</span>
+                        </div>
+                        <p>Traffic adjustment: +{traffic.risk_adjustment} points. Refreshes every 2 minutes.</p>
+                      </>
+                    ) : (
+                      <p>Selecting a segment loads current traffic conditions.</p>
+                    )}
+                  </div>
+
                   <div className="risk-score-display">
                     <span>Predicted risk score</span>
 
@@ -1037,6 +1161,28 @@ function App() {
                     <small>
                       Rule-based demonstration only; not a validated prediction.
                     </small>
+                  </div>
+
+                  <div className="dynamic-risk-card">
+                    <span>Dynamic risk score</span>
+                    <strong>
+                      {getDynamicRiskScore(
+                        selectedRoad.risk_score,
+                        weatherRiskAdjustment.points,
+                        traffic?.risk_adjustment || 0,
+                      ) == null
+                        ? "N/A"
+                        : getDynamicRiskScore(
+                            selectedRoad.risk_score,
+                            weatherRiskAdjustment.points,
+                            traffic?.risk_adjustment || 0,
+                          ).toFixed(2)}
+                      <small>/100</small>
+                    </strong>
+                    <p>
+                      Base ML + {weatherRiskAdjustment.points} weather points + {traffic?.risk_adjustment || 0} traffic points.
+                    </p>
+                    <small>Operational screening score; it does not retrain or replace the ML model.</small>
                   </div>
 
                   <div className="detail-list">
@@ -1123,6 +1269,7 @@ function App() {
                       ))}
                     </ul>
                   </div>
+
                 </>
               ) : (
                 <div className="empty-selection">
@@ -1267,6 +1414,27 @@ function Detail({ label, value }) {
 
       <strong>{displayValue}</strong>
     </div>
+  );
+}
+
+function HistoricalBarChart({ title, data, compact = false }) {
+  const maximum = Math.max(...(data || []).map((item) => item.count), 1);
+
+  return (
+    <article className={`historical-chart ${compact ? "compact-chart" : ""}`}>
+      <h4>{title}</h4>
+      <div className="historical-bars">
+        {(data || []).map((item) => (
+          <div className="historical-bar-row" key={item.label}>
+            <span title={item.label}>{compact ? item.label.slice(0, 2) : item.label}</span>
+            <div className="historical-bar-track">
+              <i style={{ width: `${(item.count / maximum) * 100}%` }} />
+            </div>
+            <strong>{item.count}</strong>
+          </div>
+        ))}
+      </div>
+    </article>
   );
 }
 
