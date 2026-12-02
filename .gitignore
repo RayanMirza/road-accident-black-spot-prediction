@@ -10,7 +10,10 @@ __pycache__/
 
 # Frontend dependencies
 frontend/node_modules/
+frontend-modern/node_modules/
+frontend-modern/.env
 
 # Frontend build
 frontend/dist/
+frontend-modern/dist/
 road-accident-black-spot-prediction/
